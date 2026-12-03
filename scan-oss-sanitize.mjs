@@ -206,13 +206,35 @@ function patterns() {
   return list
 }
 
-function walk(dir, out = []) {
+function walk(dir, out = [], seen = new Set()) {
+  // 去重：两个入口（真实目录 + junction）指向同一实体时**只算一次** —— 同一份源码扫两遍
+  //   会把 review 数直接翻倍，等于把「待复核 685」这种判据读数污染掉。
+  //   顺带当环保护：junction 自指/互指不会无限递归。
+  try {
+    const real = fs.realpathSync(dir)
+    if (seen.has(real)) return out
+    seen.add(real)
+  } catch { /* 读不到 realpath：不参与去重，照常走 */ }
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name)
-    if (entry.isDirectory()) {
+    // ⚠️ 必须跟链接：Windows 的 **junction 在 Dirent 里既不是目录也不是符号链接**
+    //   （`entry.isDirectory()` 与 `entry.isSymbolicLink()` 都是 false），
+    //   只信 `entry.isDirectory()` 会让整棵 junction 仓被**静默跳过** ——
+    //   2026-11-25 实测：`D:\DSH-oss\dsh-task-board-local`（Junction → D:\DSH-offsync\task-board-oss）
+    //   从未被 A-3 判据扫过。写法照抄 tools\oss-repo-version-audit.mjs L380-384（同一个坑它早修过）。
+    let isDir = entry.isDirectory()
+    let isFile = entry.isFile()
+    if (!isDir && !isFile) {
+      try {
+        const st = fs.statSync(full) // stat=跟链接；lstat 才会把 junction 当文件
+        isDir = st.isDirectory()
+        isFile = st.isFile()
+      } catch { continue /* 断链：跳过，不让它把整轮扫挂 */ }
+    }
+    if (isDir) {
       if (SKIP_DIRS.has(entry.name)) continue
-      walk(full, out)
-    } else if (entry.isFile()) {
+      walk(full, out, seen)
+    } else if (isFile) {
       if (fs.realpathSync.native !== undefined) {
         // Skip the scanner itself (see the header note).
         try {
