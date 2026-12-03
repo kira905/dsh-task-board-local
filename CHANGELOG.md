@@ -20,6 +20,14 @@
 - `scan-oss-sanitize.mjs` 的 `TEXT_EXT` 白名单补 `.py`：Python 件此前**根本进不了权威脱敏器射程**，
   只能靠另写脚本兜底（谁只看权威器读数就会误判"已脱敏"）。**非功能变更**：不动扫描逻辑、词表、
   报告格式；只多扫一类文本文件。本仓 `package.json` 的 `files` 不含该脚本 ⇒ **不升版本、不发 npm**。
+- `scan-oss-sanitize.mjs` 的 `walk()` 改为**跟 junction 链接 + 按 `realpath` 去重**：Windows 的
+  junction 在 `Dirent` 里**既不是目录也不是符号链接**（`entry.isDirectory()` 与
+  `entry.isSymbolicLink()` 都是 `false`），原实现只信 `isDirectory()` ⇒ **整棵 junction 仓被静默跳过**。
+  实测（本机 `D:\DSH-oss` 全树，同一份 P0 词表 33 条）：改前 **1,404 文件 / 命中 991（放行 343 ·
+  待复核 648）** ⇒ 改后 **1,486 / 1,069（351 · 718）**，多出的 82 文件与 70 条待复核**全部来自一个
+  被漏掉的 junction 仓**，且同一实体只算一次（夹具两档：只含 junction 的父目录 改前 0 → 改后 3；
+  真实目录 + junction 并存 改后仍 3）。**非功能变更**：不动扫描规则与词表，只修"扫不扫得到"。
+  本仓 `package.json` 的 `files` 不含该脚本 ⇒ **不升版本、不发 npm**。
 
 ## [1.2.1] - 2026-11-09
 
