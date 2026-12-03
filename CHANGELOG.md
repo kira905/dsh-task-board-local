@@ -5,6 +5,22 @@
 
 ## [Unreleased]
 
+### 工具链（不影响使用者）
+
+- `scan-oss-sanitize.mjs` 的 `TEXT_EXT` 白名单补 `.py`：Python 件此前**根本进不了权威脱敏器射程**，
+  只能靠另写脚本兜底（谁只看权威器读数就会误判"已脱敏"）。**非功能变更**：不动扫描逻辑、词表、
+  报告格式；只多扫一类文本文件。本仓 `package.json` 的 `files` 不含该脚本 ⇒ **不升版本、不发 npm**。
+- `scan-oss-sanitize.mjs` 的 `walk()` 改为**跟 junction 链接 + 按 `realpath` 去重**：Windows 的
+  junction 在 `Dirent` 里**既不是目录也不是符号链接**（`entry.isDirectory()` 与
+  `entry.isSymbolicLink()` 都是 `false`），原实现只信 `isDirectory()` ⇒ **整棵 junction 仓被静默跳过**。
+  实测（本机全部组件仓全树，同一份 P0 词表 33 条）：改前 **1,404 文件 / 命中 991（放行 343 ·
+  待复核 648）** ⇒ 改后 **1,486 / 1,069（351 · 718）**，多出的 82 文件与 70 条待复核**全部来自一个
+  被漏掉的 junction 仓**，且同一实体只算一次（夹具两档：只含 junction 的父目录 改前 0 → 改后 3；
+  真实目录 + junction 并存 改后仍 3）。**非功能变更**：不动扫描规则与词表，只修"扫不扫得到"。
+  本仓 `package.json` 的 `files` 不含该脚本 ⇒ **不升版本、不发 npm**。
+
+## [1.2.2] - 2026-11-19
+
 ### Fixed
 
 - 🔴 **桌面端（Electron `dsh-app://`）看板 GUI 全 403 —— 已修**（issue #1 · 外部上报）。
@@ -14,20 +30,6 @@
   `DSH_TASK_BOARD_TRUST_DESKTOP_BRIDGE=1` 打开）：开关开着也只放行「`sec-fetch-site` 与 `origin`
   **都不存在**」的请求，带其中任何一个的请求照旧走原判据 —— **跨站 CSRF 面没有放宽**。
   `dsh web` 路径不设该变量 ⇒ 行为与修前逐字节相同。夹具 `_test/desktop-bridge-trust.test.mjs`（23 条）。
-
-### 工具链（不影响使用者）
-
-- `scan-oss-sanitize.mjs` 的 `TEXT_EXT` 白名单补 `.py`：Python 件此前**根本进不了权威脱敏器射程**，
-  只能靠另写脚本兜底（谁只看权威器读数就会误判"已脱敏"）。**非功能变更**：不动扫描逻辑、词表、
-  报告格式；只多扫一类文本文件。本仓 `package.json` 的 `files` 不含该脚本 ⇒ **不升版本、不发 npm**。
-- `scan-oss-sanitize.mjs` 的 `walk()` 改为**跟 junction 链接 + 按 `realpath` 去重**：Windows 的
-  junction 在 `Dirent` 里**既不是目录也不是符号链接**（`entry.isDirectory()` 与
-  `entry.isSymbolicLink()` 都是 `false`），原实现只信 `isDirectory()` ⇒ **整棵 junction 仓被静默跳过**。
-  实测（本机 `D:\DSH-oss` 全树，同一份 P0 词表 33 条）：改前 **1,404 文件 / 命中 991（放行 343 ·
-  待复核 648）** ⇒ 改后 **1,486 / 1,069（351 · 718）**，多出的 82 文件与 70 条待复核**全部来自一个
-  被漏掉的 junction 仓**，且同一实体只算一次（夹具两档：只含 junction 的父目录 改前 0 → 改后 3；
-  真实目录 + junction 并存 改后仍 3）。**非功能变更**：不动扫描规则与词表，只修"扫不扫得到"。
-  本仓 `package.json` 的 `files` 不含该脚本 ⇒ **不升版本、不发 npm**。
 
 ## [1.2.1] - 2026-11-09
 
@@ -51,7 +53,29 @@
 - 无破坏性变更：包名、`engines`、`peerDependencies` 区间均不变。判据（重下的 tarball 现跑）：
   `lib/client.js` 里 `require("@kira905/dsh-host-adapter-client")` 在位，裸名只出现在 `try` 块内。
 
-> 注：本文件缺 `1.2.0` 段 —— 该版发布时未在此处记录，变更见 git 提交 `397fd94`。
+## [1.2.0] - 2026-11-09
+
+据 `v1.2.0` 注释与提交 `397fd94` 的实际差异（逐文件）补记。
+
+### Added
+
+- **归档页**：新增归档索引与分批读取（`host-archive-store` + `archive-id`），归档卡不再一次全量读入，按页取。
+- **多实例**：跨实例派活 / 回传 / 归档（`multi-instance`）。
+- **收件箱**：事件 outbox（`host-inbox`）。
+- **删除 / 搬移统一闸门**：`destructive-gate` 成为「删 / 搬」的唯一入口；拿不到外部生产闸
+  （优先 env `DSH_PRODUCTION_GUARD`，其次按包内相对位置探测）时一律 fail-closed。
+- **卡投入估算**：`card-effort`。
+- **客户端挂载改走官方 slot**：`sidebar-entry.tsx` + `board-panel.tsx` 取代 `sidebar-entry.ts` +
+  `sidebar-entry-core.ts`；归档分页读取、`board-scope=live` 瘦身、settings-form / locales / 样式同步。
+- `package.json`：`dsh.client.external` 声明 `dsh-host-adapter-client`；`dsh.client.inject` 补
+  `@deepseek-ai/dsh-api-remotes`。
+
+### Changed
+
+- host 半大面积重构：`host-ledger` / `host-routes` / `host-runner` / `host-service`；新增 `fs-atomic`
+  （tmp→rename 退避重试）；`host-adapter.js` 补 0.2.x 的 `eventUsage(message)` 分支（含 `opts.message` 防双计）。
+- `tsdown` 入口 id 必须等于发布包名（0.2.0 host 按包名查 `__ModuleLoader__` factory）。
+- 来源：本版产物来自私有树，发出前已脱敏 —— 注释里的私有文档路径、私有仓库名、设备名一并去掉。
 
 ## [1.1.5] - 2026-10-19
 

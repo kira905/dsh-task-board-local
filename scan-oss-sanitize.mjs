@@ -220,8 +220,8 @@ function walk(dir, out = [], seen = new Set()) {
     // ⚠️ 必须跟链接：Windows 的 **junction 在 Dirent 里既不是目录也不是符号链接**
     //   （`entry.isDirectory()` 与 `entry.isSymbolicLink()` 都是 false），
     //   只信 `entry.isDirectory()` 会让整棵 junction 仓被**静默跳过** ——
-    //   2026-11-25 实测：`D:\DSH-oss\dsh-task-board-local`（Junction → D:\DSH-offsync\task-board-oss）
-    //   从未被 A-3 判据扫过。写法照抄 tools\oss-repo-version-audit.mjs L380-384（同一个坑它早修过）。
+    //   2026-11-25 实测：一个以 junction 形式接入的组件仓（链接指向仓外实体）从未被
+    //   A-3 判据扫过。同类实现里同一个坑早已修过。
     let isDir = entry.isDirectory()
     let isFile = entry.isFile()
     if (!isDir && !isFile) {
